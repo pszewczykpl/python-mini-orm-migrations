@@ -22,3 +22,35 @@ class ModelMeta(type):
         if not hasattr(cls, "__table__") or not cls.__table__:
             cls.__table__ = f"{name.lower()}s"
         return cls
+
+
+class Model(metaclass=ModelMeta):
+    __table__: str = ""
+    _fields: dict[str, Field] = {}
+    _pk_name: str = "id"
+
+    def __init__(self, **kwargs: Any) -> None:
+        self._values: dict[str, Any] = {}
+        self._dirty: set[str] = set()
+        for field_name, field in self._fields.items():
+            if field_name in kwargs:
+                setattr(self, field_name, kwargs[field_name])
+            else:
+                self._values[field_name] = field.default
+
+    @property
+    def dirty_fields(self) -> set[str]:
+        return set(self._dirty)
+
+    def mark_clean(self) -> None:
+        self._dirty.clear()
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> "Model":
+        instance = cls.__new__(cls)
+        instance._values = {}
+        instance._dirty = set()
+        for field_name, field in cls._fields.items():
+            raw = row.get(field_name)
+            instance._values[field_name] = field.from_db(raw)
+        return instance
