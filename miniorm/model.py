@@ -54,3 +54,11 @@ class Model(metaclass=ModelMeta):
             raw = row.get(field_name)
             instance._values[field_name] = field.from_db(raw)
         return instance
+
+    @classmethod
+    def create_table_sql(cls) -> str:
+        col_defs = ", ".join(field.ddl() for field in cls._fields.values())
+        return f"CREATE TABLE IF NOT EXISTS {cls.__table__} ({col_defs})"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {name: self._values.get(name) for name in self._fields}
