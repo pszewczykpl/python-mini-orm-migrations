@@ -92,3 +92,21 @@ class FloatField(Field):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise TypeError(f"Field '{self.name}' expects float, got {type(value).__name__}")
         return float(value)
+
+
+class BooleanField(Field):
+    sql_type = "INTEGER"
+
+    def validate(self, value: Any) -> Optional[bool]:
+        value = super().validate(value)
+        if value is None:
+            return None
+        if not isinstance(value, bool):
+            raise TypeError(f"Field '{self.name}' expects bool, got {type(value).__name__}")
+        return value
+
+    def to_db(self, value: Any) -> Optional[int]:
+        return None if value is None else (1 if value else 0)
+
+    def from_db(self, value: Any) -> Optional[bool]:
+        return None if value is None else bool(value)
