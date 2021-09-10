@@ -76,3 +76,60 @@ class MigrationRunner:
 
     def applied_versions(self) -> list[str]:
         return list(self.applied_map().keys())
+
+    def verify_checksums(self, migrations: list[Migration]) -> None:
+        applied = self.applied_map()
+        for mig in migrations:
+            if mig.version in applied and applied[mig.version] != mig.checksum:
+                raise ChecksumMismatchError(
+                    f"Checksum drift detected for migration {mig.version} ({mig.name})"
+                )
+
+    def migrate_up(self, migrations: list[Migration]) -> list[str]:
+        self.verify_checksums(migrations)
+        applied = self.applied_map()
+        newly_applied: list[str] = []
+
+        for mig in sorted(migrations, key=lambda m: m.version):
+            if mig.version in applied:
+                continue
+            self.conn.execute("BEGIN")
+            try:
+                for stmt in _split_statements(mig.up_sql):
+                    self.conn.execute(stmt)
+                self.conn.execute(
+                    "INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
+                    [mig.version, mig.name, mig.checksum, datetime.now(timezone.utc).isoformat()],
+                )
+                self.conn.commit()
+            except Exception as exc:
+                self.conn.rollback()
+                raise MigrationError(f"Failed applying migration {mig.version}: {exc}") from exc
+            newly_applied.append(mig.version)
+
+        return newly_applied
+
+    def migrate_down(self, migrations: list[Migration], steps: int = 1) -> list[str]:
+        if steps <= 0:
+            return []
+        self.verify_checksums(migrations)
+        by_version = {m.version: m for m in migrations}
+        applied = self.applied_versions()
+        reverted: list[str] = []
+
+        for version in reversed(applied[-steps:]):
+            mig: Optional[Migration] = by_version.get(version)
+            if mig is None:
+                raise MigrationError(f"Cannot rollback unknown migration version {version}")
+            self.conn.execute("BEGIN")
+            try:
+                for stmt in _split_statements(mig.down_sql):
+                    self.conn.execute(stmt)
+                self.conn.execute("DELETE FROM schema_migrations WHERE version = ?", [version])
+                self.conn.commit()
+            except Exception as exc:
+                self.conn.rollback()
+                raise MigrationError(f"Failed rolling back migration {mig.version}: {exc}") from exc
+            reverted.append(version)
+
+        return reverted
