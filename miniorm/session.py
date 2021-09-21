@@ -61,3 +61,17 @@ class Session:
         if row is None:
             return None
         return model_cls.from_row(dict(row))  # type: ignore[return-value]
+
+    def delete(self, instance: Model) -> bool:
+        pk_name = instance._pk_name
+        pk_val = instance._values.get(pk_name)
+        if pk_val is None:
+            return False
+        cur = self.conn.execute(f"DELETE FROM {instance.__table__} WHERE {pk_name} = ?", [pk_val])
+        return cur.rowcount > 0
+
+    def query(self, model_cls: Type[M], builder: Optional[QueryBuilder] = None) -> list[M]:
+        qb = builder or QueryBuilder(model_cls.__table__)
+        sql, params = qb.build()
+        rows = self.conn.execute(sql, params).fetchall()
+        return [model_cls.from_row(dict(r)) for r in rows]  # type: ignore[misc]
