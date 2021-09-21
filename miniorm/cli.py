@@ -36,3 +36,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     finally:
         conn.close()
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
