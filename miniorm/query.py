@@ -42,3 +42,24 @@ class QueryBuilder:
             raise ValueError("limit must be non-negative")
         self._limit = count
         return self
+
+    def offset(self, count: int) -> "QueryBuilder":
+        if count < 0:
+            raise ValueError("offset must be non-negative")
+        self._offset = count
+        return self
+
+    def build(self) -> tuple[str, list[Any]]:
+        sql = f"SELECT * FROM {self._table}"
+        params = list(self._params)
+        if self._conditions:
+            sql += " WHERE " + " AND ".join(self._conditions)
+        if self._order_by:
+            sql += f" ORDER BY {self._order_by}"
+        if self._limit is not None:
+            sql += " LIMIT ?"
+            params.append(self._limit)
+        if self._offset is not None:
+            sql += " OFFSET ?"
+            params.append(self._offset)
+        return sql, params
