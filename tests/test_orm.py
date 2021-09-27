@@ -52,3 +52,15 @@ class TestMiniOrm(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             QueryBuilder("users; DROP TABLE users")
+
+    def test_transaction_rolls_back_on_error(self) -> None:
+        with self.assertRaises(RuntimeError):
+            with self.session.transaction():
+                self.session.save(User(email="temp@example.com", age=22))
+                raise RuntimeError("boom")
+
+        self.assertEqual(self.session.query(User), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
