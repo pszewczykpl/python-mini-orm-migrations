@@ -48,3 +48,22 @@ class TestMigrations(unittest.TestCase):
 
         self.assertEqual(self.runner.migrate_down([m1, m2], steps=2), ["0002", "0001"])
         self.assertEqual(self.runner.applied_versions(), [])
+
+    def test_failed_migration_rolls_back_atomically(self) -> None:
+        bad = Migration(
+            version="0001",
+            name="broken",
+            up_sql="CREATE TABLE partial_ok (id INTEGER PRIMARY KEY); INVALID SQL HERE;",
+            down_sql="DROP TABLE partial_ok;",
+        )
+        with self.assertRaises(MigrationError):
+            self.runner.migrate_up([bad])
+
+        self.assertEqual(self.runner.applied_versions(), [])
+        tables = [
+            r[0]
+            for r in self.conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='partial_ok'"
+            ).fetchall()
+        ]
+        self.assertEqual(tables, [])
