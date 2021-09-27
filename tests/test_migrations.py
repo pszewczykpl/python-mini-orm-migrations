@@ -67,3 +67,18 @@ class TestMigrations(unittest.TestCase):
             ).fetchall()
         ]
         self.assertEqual(tables, [])
+
+    def test_load_migrations_from_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "0001_init.sql"
+            p.write_text("-- up\nCREATE TABLE demo (id INTEGER PRIMARY KEY);\n-- down\nDROP TABLE demo;\n", encoding="utf-8")
+            loaded = load_migrations_from_dir(Path(tmp))
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].version, "0001")
+            self.assertEqual(loaded[0].name, "init")
+            self.assertIn("CREATE TABLE demo", loaded[0].up_sql)
+            self.assertIn("DROP TABLE demo", loaded[0].down_sql)
+
+
+if __name__ == "__main__":
+    unittest.main()
