@@ -16,3 +16,35 @@ class TestMigrations(unittest.TestCase):
     def setUp(self) -> None:
         self.conn = sqlite3.connect(":memory:")
         self.runner = MigrationRunner(self.conn)
+
+    def tearDown(self) -> None:
+        self.conn.close()
+
+    def test_up_down_and_checksum_drift(self) -> None:
+        m1 = Migration(
+            version="0001",
+            name="create_items",
+            up_sql="CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL);",
+            down_sql="DROP TABLE items;",
+        )
+        m2 = Migration(
+            version="0002",
+            name="add_price",
+            up_sql="ALTER TABLE items ADD COLUMN price INTEGER NOT NULL DEFAULT 0;",
+            down_sql="SELECT 1;",
+        )
+
+        self.assertEqual(self.runner.migrate_up([m1, m2]), ["0001", "0002"])
+        self.assertEqual(self.runner.migrate_up([m1, m2]), [])
+
+        tampered = Migration(
+            version="0001",
+            name="create_items",
+            up_sql="CREATE TABLE items (id INTEGER PRIMARY KEY, title TEXT NOT NULL);",
+            down_sql="DROP TABLE items;",
+        )
+        with self.assertRaises(ChecksumMismatchError):
+            self.runner.migrate_up([tampered, m2])
+
+        self.assertEqual(self.runner.migrate_down([m1, m2], steps=2), ["0002", "0001"])
+        self.assertEqual(self.runner.applied_versions(), [])
